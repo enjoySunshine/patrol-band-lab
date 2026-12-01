@@ -4126,6 +4126,561 @@ class CohesionBehavior extends SteeringBehavior {
 
 }
 
+/**
+* Class for representing a walkable path.
+*
+* @author Mugen87
+*/
+class Path {
+
+	/**
+	* Constructs a new path.
+	*/
+	constructor() {
+
+		/**
+		* Whether this path is looped or not.
+		* @type {Boolean}
+		*/
+		this.loop = false;
+
+		this._waypoints = new Array();
+		this._index = 0;
+
+	}
+
+	/**
+	* Adds the given waypoint to this path.
+	*
+	* @param {Vector3} waypoint - The waypoint to add.
+	* @return {Path} A reference to this path.
+	*/
+	add( waypoint ) {
+
+		this._waypoints.push( waypoint );
+
+		return this;
+
+	}
+
+	/**
+	* Clears the internal state of this path.
+	*
+	* @return {Path} A reference to this path.
+	*/
+	clear() {
+
+		this._waypoints.length = 0;
+		this._index = 0;
+
+		return this;
+
+	}
+
+	/**
+	* Returns the current active waypoint of this path.
+	*
+	* @return {Vector3} The current active waypoint.
+	*/
+	current() {
+
+		return this._waypoints[ this._index ];
+
+	}
+
+	/**
+	* Returns true if this path is not looped and the last waypoint is active.
+	*
+	* @return {Boolean} Whether this path is finished or not.
+	*/
+	finished() {
+
+		const lastIndex = this._waypoints.length - 1;
+
+		return ( this.loop === true ) ? false : ( this._index === lastIndex );
+
+	}
+
+	/**
+	* Resets the active waypoint of this path to its first waypoint. This does not remove
+	* any waypoints, it only restarts the waypoint selection from the beginning.
+	*
+	* @return {Path} A reference to this path.
+	*/
+	reset() {
+
+		this._index = 0;
+
+		return this;
+
+	}
+
+	/**
+	* Makes the next waypoint of this path active. If the path is looped and
+	* {@link Path#finished} returns true, the path starts from the beginning.
+	*
+	* @return {Path} A reference to this path.
+	*/
+	advance() {
+
+		this._index ++;
+
+		if ( ( this._index === this._waypoints.length ) ) {
+
+			if ( this.loop === true ) {
+
+				this._index = 0;
+
+			} else {
+
+				this._index --;
+
+			}
+
+		}
+
+		return this;
+
+	}
+
+	/**
+	* Transforms this instance into a JSON object.
+	*
+	* @return {Object} The JSON object.
+	*/
+	toJSON() {
+
+		const data = {
+			type: this.constructor.name,
+			loop: this.loop,
+			_waypoints: new Array(),
+			_index: this._index
+		};
+
+		// waypoints
+
+		const waypoints = this._waypoints;
+
+		for ( let i = 0, l = waypoints.length; i < l; i ++ ) {
+
+			const waypoint = waypoints[ i ];
+			data._waypoints.push( waypoint.toArray( new Array() ) );
+
+		}
+
+		return data;
+
+	}
+
+	/**
+	* Restores this instance from the given JSON object.
+	*
+	* @param {Object} json - The JSON object.
+	* @return {Path} A reference to this path.
+	*/
+	fromJSON( json ) {
+
+		this.loop = json.loop;
+		this._index = json._index;
+
+		// waypoints
+
+		const waypointsJSON = json._waypoints;
+
+		for ( let i = 0, l = waypointsJSON.length; i < l; i ++ ) {
+
+			const waypointJSON = waypointsJSON[ i ];
+			this._waypoints.push( new Vector3().fromArray( waypointJSON ) );
+
+		}
+
+		return this;
+
+	}
+
+}
+
+const p1 = new Vector3();
+const p2 = new Vector3();
+
+/**
+* Class representing a 3D line segment.
+*
+* @author Mugen87
+*/
+class LineSegment {
+
+	/**
+	* Constructs a new line segment with the given values.
+	*
+	* @param {Vector3} from - The start point of the line segment.
+	* @param {Vector3} to - The end point of the line segment.
+	*/
+	constructor( from = new Vector3(), to = new Vector3() ) {
+
+		/**
+		* The start point of the line segment.
+		* @type {Vector3}
+		*/
+		this.from = from;
+
+		/**
+		* The end point of the line segment.
+		* @type {Vector3}
+		*/
+		this.to = to;
+
+	}
+
+	/**
+	* Sets the given values to this line segment.
+	*
+	* @param {Vector3} from - The start point of the line segment.
+	* @param {Vector3} to - The end point of the line segment.
+	* @return {LineSegment} A reference to this line segment.
+	*/
+	set( from, to ) {
+
+		this.from = from;
+		this.to = to;
+
+		return this;
+
+	}
+
+	/**
+	* Copies all values from the given line segment to this line segment.
+	*
+	* @param {LineSegment} lineSegment - The line segment to copy.
+	* @return {LineSegment} A reference to this line segment.
+	*/
+	copy( lineSegment ) {
+
+		this.from.copy( lineSegment.from );
+		this.to.copy( lineSegment.to );
+
+		return this;
+
+	}
+
+	/**
+	* Creates a new line segment and copies all values from this line segment.
+	*
+	* @return {LineSegment} A new line segment.
+	*/
+	clone() {
+
+		return new this.constructor().copy( this );
+
+	}
+
+	/**
+	* Computes the difference vector between the end and start point of this
+	* line segment and stores the result in the given vector.
+	*
+	* @param {Vector3} result - The result vector.
+	* @return {Vector3} The result vector.
+	*/
+	delta( result ) {
+
+		return result.subVectors( this.to, this.from );
+
+	}
+
+	/**
+	* Computes a position on the line segment according to the given t value
+	* and stores the result in the given 3D vector. The t value has usually a range of
+	* [0, 1] where 0 means start position and 1 the end position.
+	*
+	* @param {Number} t - A scalar value representing a position on the line segment.
+	* @param {Vector3} result - The result vector.
+	* @return {Vector3} The result vector.
+	*/
+	at( t, result ) {
+
+		return this.delta( result ).multiplyScalar( t ).add( this.from );
+
+	}
+
+	/**
+	* Computes the closest point on an infinite line defined by the line segment.
+	* It's possible to clamp the closest point so it does not exceed the start and
+	* end position of the line segment.
+	*
+	* @param {Vector3} point - A point in 3D space.
+	* @param {Boolean} clampToLine - Indicates if the results should be clamped.
+	* @param {Vector3} result - The result vector.
+	* @return {Vector3} The closest point.
+	*/
+	closestPointToPoint( point, clampToLine, result ) {
+
+		const t = this.closestPointToPointParameter( point, clampToLine );
+
+		return this.at( t, result );
+
+	}
+
+	/**
+	* Computes a scalar value which represents the closest point on an infinite line
+	* defined by the line segment. It's possible to clamp this value so it does not
+	* exceed the start and end position of the line segment.
+	*
+	* @param {Vector3} point - A point in 3D space.
+	* @param {Boolean} clampToLine - Indicates if the results should be clamped.
+	* @return {Number} A scalar representing the closest point.
+	*/
+	closestPointToPointParameter( point, clampToLine = true ) {
+
+		p1.subVectors( point, this.from );
+		p2.subVectors( this.to, this.from );
+
+		const dotP2P2 = p2.dot( p2 );
+		const dotP2P1 = p2.dot( p1 );
+
+		let t = dotP2P1 / dotP2P2;
+
+		if ( clampToLine ) t = MathUtils.clamp( t, 0, 1 );
+
+		return t;
+
+	}
+
+	/**
+	* Returns true if the given line segment is deep equal with this line segment.
+	*
+	* @param {LineSegment} lineSegment - The line segment to test.
+	* @return {Boolean} The result of the equality test.
+	*/
+	equals( lineSegment ) {
+
+		return lineSegment.from.equals( this.from ) && lineSegment.to.equals( this.to );
+
+	}
+
+}
+
+const translation$2 = new Vector3();
+const predictedPosition$4 = new Vector3();
+const normalPoint$1 = new Vector3();
+const lineSegment$2 = new LineSegment();
+const closestNormalPoint$1 = new Vector3();
+
+/**
+* This steering behavior moves a vehicle along a series of waypoints forming a path while
+* keeping the vehicle inside a corridor of a certain width around the path.
+*
+* As long as the vehicle is inside the corridor (its distance to the path is smaller than or
+* equal to {@link ConstrainedFollowPathBehavior#radius}), the behavior produces the same force as
+* {@link FollowPathBehavior}: it seeks the current waypoint and switches to the next one once the
+* vehicle comes closer than {@link ConstrainedFollowPathBehavior#nextWaypointDistance}.
+*
+* When the vehicle leaves the corridor (its distance is strictly greater than the radius), the
+* longitudinal pull towards the current waypoint is dropped. The behavior instead seeks the closest
+* point on the path so the vehicle is pulled straight back into the corridor. A position exactly on
+* the corridor boundary still follows the path.
+*
+* @augments SteeringBehavior
+*/
+class ConstrainedFollowPathBehavior extends SteeringBehavior {
+
+	/**
+	* Constructs a new constrained follow path behavior.
+	*
+	* @param {Path} path - The path to follow.
+	* @param {Number} nextWaypointDistance - The distance the agent seeks for the next waypoint.
+	* @param {Number} radius - Defines the width of the corridor around the path. The vehicle can move freely within this radius around the path.
+	* @param {Number} predictionFactor - Determines how far the behavior predicts the movement of the vehicle.
+	*/
+	constructor( path = new Path(), nextWaypointDistance = 1, radius = 2, predictionFactor = 1 ) {
+
+		super();
+
+		/**
+		* The path to follow.
+		* @type {Path}
+		*/
+		this.path = path;
+
+		/**
+		* The distance the agent seeks for the next waypoint.
+		* @type {Number}
+		* @default 1
+		*/
+		this.nextWaypointDistance = nextWaypointDistance;
+
+		/**
+		* Defines the width of the corridor around the path. With a smaller radius, the vehicle will
+		* have to follow the path more closely. A position exactly on the corridor boundary is still
+		* considered inside the corridor.
+		* @type {Number}
+		* @default 2
+		*/
+		this.radius = radius;
+
+		/**
+		* Determines how far the behavior predicts the movement of the vehicle.
+		* @type {Number}
+		* @default 1
+		*/
+		this.predictionFactor = predictionFactor;
+
+		// internal behaviors
+
+		this._arrive = new ArriveBehavior();
+		this._seek = new SeekBehavior();
+
+	}
+
+	/**
+	* Calculates the steering force for a single simulation step.
+	*
+	* @param {Vehicle} vehicle - The game entity the force is produced for.
+	* @param {Vector3} force - The force/result vector.
+	* @param {Number} delta - The time delta.
+	* @return {Vector3} The force/result vector.
+	*/
+	calculate( vehicle, force /*, delta */ ) {
+
+		const path = this.path;
+
+		// predicted future position
+
+		translation$2.copy( vehicle.velocity ).multiplyScalar( this.predictionFactor );
+		predictedPosition$4.addVectors( vehicle.position, translation$2 );
+
+		// compute the closest point on the path (normal point) together with its distance.
+		// the normal point is computed by projecting the predicted position of the vehicle
+		// onto each line segment of the path.
+
+		let minDistanceSq = Infinity;
+
+		let l = path._waypoints.length;
+
+		// handle looped paths differently since they have one line segment more
+
+		l = ( path.loop === true ) ? l : l - 1;
+
+		for ( let i = 0; i < l; i ++ ) {
+
+			lineSegment$2.from = path._waypoints[ i ];
+
+			// the last waypoint needs to be handled differently for a looped path.
+			// connect the last point with the first one in order to create the last line segment
+
+			if ( path.loop === true && i === ( l - 1 ) ) {
+
+				lineSegment$2.to = path._waypoints[ 0 ];
+
+			} else {
+
+				lineSegment$2.to = path._waypoints[ i + 1 ];
+
+			}
+
+			lineSegment$2.closestPointToPoint( predictedPosition$4, true, normalPoint$1 );
+
+			const distanceSq = predictedPosition$4.squaredDistanceTo( normalPoint$1 );
+
+			if ( distanceSq < minDistanceSq ) {
+
+				minDistanceSq = distanceSq;
+				closestNormalPoint$1.copy( normalPoint$1 );
+
+			}
+
+		}
+
+		// a position exactly on the corridor boundary is still considered inside the corridor,
+		// so the strict greater-than comparison keeps the boundary case on the path.
+
+		const outsideCorridor = minDistanceSq > ( this.radius * this.radius );
+
+		if ( outsideCorridor && path._waypoints.length > 1 ) {
+
+			// outside of the corridor: drop the waypoint pull and steer straight towards the
+			// closest point on the path in order to get back into the corridor.
+
+			this._seek.target = closestNormalPoint$1;
+			this._seek.calculate( vehicle, force );
+
+			return force;
+
+		}
+
+		// inside of the corridor: follow the path like FollowPathBehavior.
+		// an empty path has no active waypoint, so there is no force to produce.
+
+		if ( path._waypoints.length === 0 ) return force;
+
+		// calculate distance in square space from current waypoint to vehicle
+
+		const distanceSq = path.current().squaredDistanceTo( vehicle.position );
+
+		// move to next waypoint if close enough to current target
+
+		if ( distanceSq < ( this.nextWaypointDistance * this.nextWaypointDistance ) ) {
+
+			path.advance();
+
+		}
+
+		const target = path.current();
+
+		if ( path.finished() === true ) {
+
+			this._arrive.target = target;
+			this._arrive.calculate( vehicle, force );
+
+		} else {
+
+			this._seek.target = target;
+			this._seek.calculate( vehicle, force );
+
+		}
+
+		return force;
+
+	}
+
+	/**
+	* Transforms this instance into a JSON object.
+	*
+	* @return {Object} The JSON object.
+	*/
+	toJSON() {
+
+		const json = super.toJSON();
+
+		json.path = this.path.toJSON();
+		json.nextWaypointDistance = this.nextWaypointDistance;
+		json.radius = this.radius;
+		json.predictionFactor = this.predictionFactor;
+
+		return json;
+
+	}
+
+	/**
+	* Restores this instance from the given JSON object.
+	*
+	* @param {Object} json - The JSON object.
+	* @return {ConstrainedFollowPathBehavior} A reference to this behavior.
+	*/
+	fromJSON( json ) {
+
+		super.fromJSON( json );
+
+		this.path.fromJSON( json.path );
+		this.nextWaypointDistance = json.nextWaypointDistance;
+		this.radius = json.radius;
+		this.predictionFactor = json.predictionFactor;
+
+		return this;
+
+	}
+
+}
+
 const desiredVelocity = new Vector3();
 
 /**
@@ -4365,166 +4920,6 @@ class EvadeBehavior extends SteeringBehavior {
 	resolveReferences( entities ) {
 
 		this.pursuer = entities.get( this.pursuer ) || null;
-
-	}
-
-}
-
-/**
-* Class for representing a walkable path.
-*
-* @author Mugen87
-*/
-class Path {
-
-	/**
-	* Constructs a new path.
-	*/
-	constructor() {
-
-		/**
-		* Whether this path is looped or not.
-		* @type {Boolean}
-		*/
-		this.loop = false;
-
-		this._waypoints = new Array();
-		this._index = 0;
-
-	}
-
-	/**
-	* Adds the given waypoint to this path.
-	*
-	* @param {Vector3} waypoint - The waypoint to add.
-	* @return {Path} A reference to this path.
-	*/
-	add( waypoint ) {
-
-		this._waypoints.push( waypoint );
-
-		return this;
-
-	}
-
-	/**
-	* Clears the internal state of this path.
-	*
-	* @return {Path} A reference to this path.
-	*/
-	clear() {
-
-		this._waypoints.length = 0;
-		this._index = 0;
-
-		return this;
-
-	}
-
-	/**
-	* Returns the current active waypoint of this path.
-	*
-	* @return {Vector3} The current active waypoint.
-	*/
-	current() {
-
-		return this._waypoints[ this._index ];
-
-	}
-
-	/**
-	* Returns true if this path is not looped and the last waypoint is active.
-	*
-	* @return {Boolean} Whether this path is finished or not.
-	*/
-	finished() {
-
-		const lastIndex = this._waypoints.length - 1;
-
-		return ( this.loop === true ) ? false : ( this._index === lastIndex );
-
-	}
-
-	/**
-	* Makes the next waypoint of this path active. If the path is looped and
-	* {@link Path#finished} returns true, the path starts from the beginning.
-	*
-	* @return {Path} A reference to this path.
-	*/
-	advance() {
-
-		this._index ++;
-
-		if ( ( this._index === this._waypoints.length ) ) {
-
-			if ( this.loop === true ) {
-
-				this._index = 0;
-
-			} else {
-
-				this._index --;
-
-			}
-
-		}
-
-		return this;
-
-	}
-
-	/**
-	* Transforms this instance into a JSON object.
-	*
-	* @return {Object} The JSON object.
-	*/
-	toJSON() {
-
-		const data = {
-			type: this.constructor.name,
-			loop: this.loop,
-			_waypoints: new Array(),
-			_index: this._index
-		};
-
-		// waypoints
-
-		const waypoints = this._waypoints;
-
-		for ( let i = 0, l = waypoints.length; i < l; i ++ ) {
-
-			const waypoint = waypoints[ i ];
-			data._waypoints.push( waypoint.toArray( new Array() ) );
-
-		}
-
-		return data;
-
-	}
-
-	/**
-	* Restores this instance from the given JSON object.
-	*
-	* @param {Object} json - The JSON object.
-	* @return {Path} A reference to this path.
-	*/
-	fromJSON( json ) {
-
-		this.loop = json.loop;
-		this._index = json._index;
-
-		// waypoints
-
-		const waypointsJSON = json._waypoints;
-
-		for ( let i = 0, l = waypointsJSON.length; i < l; i ++ ) {
-
-			const waypointJSON = waypointsJSON[ i ];
-			this._waypoints.push( new Vector3().fromArray( waypointJSON ) );
-
-		}
-
-		return this;
 
 	}
 
@@ -6963,6 +7358,10 @@ class SteeringManager {
 
 				case 'CohesionBehavior':
 					behavior = new CohesionBehavior().fromJSON( behaviorJSON );
+					break;
+
+				case 'ConstrainedFollowPathBehavior':
+					behavior = new ConstrainedFollowPathBehavior().fromJSON( behaviorJSON );
 					break;
 
 				case 'EvadeBehavior':
@@ -14770,165 +15169,6 @@ function sortPrimitives( a, b ) {
 
 }
 
-const p1 = new Vector3();
-const p2 = new Vector3();
-
-/**
-* Class representing a 3D line segment.
-*
-* @author Mugen87
-*/
-class LineSegment {
-
-	/**
-	* Constructs a new line segment with the given values.
-	*
-	* @param {Vector3} from - The start point of the line segment.
-	* @param {Vector3} to - The end point of the line segment.
-	*/
-	constructor( from = new Vector3(), to = new Vector3() ) {
-
-		/**
-		* The start point of the line segment.
-		* @type {Vector3}
-		*/
-		this.from = from;
-
-		/**
-		* The end point of the line segment.
-		* @type {Vector3}
-		*/
-		this.to = to;
-
-	}
-
-	/**
-	* Sets the given values to this line segment.
-	*
-	* @param {Vector3} from - The start point of the line segment.
-	* @param {Vector3} to - The end point of the line segment.
-	* @return {LineSegment} A reference to this line segment.
-	*/
-	set( from, to ) {
-
-		this.from = from;
-		this.to = to;
-
-		return this;
-
-	}
-
-	/**
-	* Copies all values from the given line segment to this line segment.
-	*
-	* @param {LineSegment} lineSegment - The line segment to copy.
-	* @return {LineSegment} A reference to this line segment.
-	*/
-	copy( lineSegment ) {
-
-		this.from.copy( lineSegment.from );
-		this.to.copy( lineSegment.to );
-
-		return this;
-
-	}
-
-	/**
-	* Creates a new line segment and copies all values from this line segment.
-	*
-	* @return {LineSegment} A new line segment.
-	*/
-	clone() {
-
-		return new this.constructor().copy( this );
-
-	}
-
-	/**
-	* Computes the difference vector between the end and start point of this
-	* line segment and stores the result in the given vector.
-	*
-	* @param {Vector3} result - The result vector.
-	* @return {Vector3} The result vector.
-	*/
-	delta( result ) {
-
-		return result.subVectors( this.to, this.from );
-
-	}
-
-	/**
-	* Computes a position on the line segment according to the given t value
-	* and stores the result in the given 3D vector. The t value has usually a range of
-	* [0, 1] where 0 means start position and 1 the end position.
-	*
-	* @param {Number} t - A scalar value representing a position on the line segment.
-	* @param {Vector3} result - The result vector.
-	* @return {Vector3} The result vector.
-	*/
-	at( t, result ) {
-
-		return this.delta( result ).multiplyScalar( t ).add( this.from );
-
-	}
-
-	/**
-	* Computes the closest point on an infinite line defined by the line segment.
-	* It's possible to clamp the closest point so it does not exceed the start and
-	* end position of the line segment.
-	*
-	* @param {Vector3} point - A point in 3D space.
-	* @param {Boolean} clampToLine - Indicates if the results should be clamped.
-	* @param {Vector3} result - The result vector.
-	* @return {Vector3} The closest point.
-	*/
-	closestPointToPoint( point, clampToLine, result ) {
-
-		const t = this.closestPointToPointParameter( point, clampToLine );
-
-		return this.at( t, result );
-
-	}
-
-	/**
-	* Computes a scalar value which represents the closest point on an infinite line
-	* defined by the line segment. It's possible to clamp this value so it does not
-	* exceed the start and end position of the line segment.
-	*
-	* @param {Vector3} point - A point in 3D space.
-	* @param {Boolean} clampToLine - Indicates if the results should be clamped.
-	* @return {Number} A scalar representing the closest point.
-	*/
-	closestPointToPointParameter( point, clampToLine = true ) {
-
-		p1.subVectors( point, this.from );
-		p2.subVectors( this.to, this.from );
-
-		const dotP2P2 = p2.dot( p2 );
-		const dotP2P1 = p2.dot( p1 );
-
-		let t = dotP2P1 / dotP2P2;
-
-		if ( clampToLine ) t = MathUtils.clamp( t, 0, 1 );
-
-		return t;
-
-	}
-
-	/**
-	* Returns true if the given line segment is deep equal with this line segment.
-	*
-	* @param {LineSegment} lineSegment - The line segment to test.
-	* @return {Boolean} The result of the equality test.
-	*/
-	equals( lineSegment ) {
-
-		return lineSegment.from.equals( this.from ) && lineSegment.to.equals( this.to );
-
-	}
-
-}
-
 const normal = new Vector3();
 const oppositeNormal = new Vector3();
 const directionA = new Vector3();
@@ -20778,4 +21018,4 @@ function runTaskQueue( deadline ) {
 
 }
 
-export { AABB, AStar, AlignmentBehavior, ArriveBehavior, BFS, BVH, BVHNode, BoundingSphere, Face as CHFace, Vertex as CHVertex, VertexList as CHVertexList, Cell, CellSpacePartitioning, CohesionBehavior, CompositeGoal, ConvexHull, Corridor, CostTable, DFS, Dijkstra, Edge, EntityManager, EvadeBehavior, EventDispatcher, FleeBehavior, FollowPathBehavior, FuzzyAND, FuzzyCompositeTerm, FuzzyFAIRLY, FuzzyModule, FuzzyOR, FuzzyRule, FuzzySet, FuzzyTerm, FuzzyVERY, FuzzyVariable, GameEntity, Goal, GoalEvaluator, Graph, GraphUtils, HalfEdge, HeuristicPolicyDijkstra, HeuristicPolicyEuclid, HeuristicPolicyEuclidSquared, HeuristicPolicyManhattan, InterposeBehavior, LeftSCurveFuzzySet, LeftShoulderFuzzySet, LineSegment, Logger, MathUtils, Matrix3, Matrix4, MemoryRecord, MemorySystem, MeshGeometry, MessageDispatcher, MovingEntity, NavEdge, NavMesh, NavMeshLoader, NavNode, Node, NormalDistFuzzySet, OBB, ObstacleAvoidanceBehavior, OffsetPursuitBehavior, OnPathBehavior, Path, Plane, Polygon, Polyhedron, PriorityQueue, PursuitBehavior, Quaternion, Ray, RectangularTriggerRegion, Regulator, RightSCurveFuzzySet, RightShoulderFuzzySet, SAT, SeekBehavior, SeparationBehavior, SingletonFuzzySet, Smoother, SphericalTriggerRegion, State, StateMachine, SteeringBehavior, SteeringManager, Task, TaskQueue, Telegram, Think, Time, TriangularFuzzySet, Trigger, TriggerRegion, Vector3, Vehicle, Vision, WanderBehavior, WorldUp };
+export { AABB, AStar, AlignmentBehavior, ArriveBehavior, BFS, BVH, BVHNode, BoundingSphere, Face as CHFace, Vertex as CHVertex, VertexList as CHVertexList, Cell, CellSpacePartitioning, CohesionBehavior, CompositeGoal, ConstrainedFollowPathBehavior, ConvexHull, Corridor, CostTable, DFS, Dijkstra, Edge, EntityManager, EvadeBehavior, EventDispatcher, FleeBehavior, FollowPathBehavior, FuzzyAND, FuzzyCompositeTerm, FuzzyFAIRLY, FuzzyModule, FuzzyOR, FuzzyRule, FuzzySet, FuzzyTerm, FuzzyVERY, FuzzyVariable, GameEntity, Goal, GoalEvaluator, Graph, GraphUtils, HalfEdge, HeuristicPolicyDijkstra, HeuristicPolicyEuclid, HeuristicPolicyEuclidSquared, HeuristicPolicyManhattan, InterposeBehavior, LeftSCurveFuzzySet, LeftShoulderFuzzySet, LineSegment, Logger, MathUtils, Matrix3, Matrix4, MemoryRecord, MemorySystem, MeshGeometry, MessageDispatcher, MovingEntity, NavEdge, NavMesh, NavMeshLoader, NavNode, Node, NormalDistFuzzySet, OBB, ObstacleAvoidanceBehavior, OffsetPursuitBehavior, OnPathBehavior, Path, Plane, Polygon, Polyhedron, PriorityQueue, PursuitBehavior, Quaternion, Ray, RectangularTriggerRegion, Regulator, RightSCurveFuzzySet, RightShoulderFuzzySet, SAT, SeekBehavior, SeparationBehavior, SingletonFuzzySet, Smoother, SphericalTriggerRegion, State, StateMachine, SteeringBehavior, SteeringManager, Task, TaskQueue, Telegram, Think, Time, TriangularFuzzySet, Trigger, TriggerRegion, Vector3, Vehicle, Vision, WanderBehavior, WorldUp };

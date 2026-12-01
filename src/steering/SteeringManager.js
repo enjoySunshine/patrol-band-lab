@@ -4,6 +4,7 @@ import { SteeringBehavior } from './SteeringBehavior.js';
 import { AlignmentBehavior } from './behaviors/AlignmentBehavior.js';
 import { ArriveBehavior } from './behaviors/ArriveBehavior.js';
 import { CohesionBehavior } from './behaviors/CohesionBehavior.js';
+import { ConstrainedFollowPathBehavior } from './behaviors/ConstrainedFollowPathBehavior.js';
 import { EvadeBehavior } from './behaviors/EvadeBehavior.js';
 import { FleeBehavior } from './behaviors/FleeBehavior.js';
 import { FollowPathBehavior } from './behaviors/FollowPathBehavior.js';
@@ -237,6 +238,10 @@ class SteeringManager {
 
 				case 'CohesionBehavior':
 					behavior = new CohesionBehavior().fromJSON( behaviorJSON );
+					break;
+
+				case 'ConstrainedFollowPathBehavior':
+					behavior = new ConstrainedFollowPathBehavior().fromJSON( behaviorJSON );
 					break;
 
 				case 'EvadeBehavior':

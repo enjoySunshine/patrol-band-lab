@@ -1,0 +1,412 @@
+<html lang="en">
+	<head>
+		<title>Yuka | Steering Behaviors | Constrained Follow Path</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
+		<link rel="stylesheet" type="text/css" href="../../lib/styles.css">
+		<style>
+			#panel {
+				position: fixed;
+				top: 12px;
+				left: 12px;
+				width: 320px;
+				padding: 14px 16px;
+				color: #ffffff;
+				background: rgba( 0, 0, 0, 0.62 );
+				border: 1px solid rgba( 255, 255, 255, 0.25 );
+				border-radius: 6px;
+				font-size: 13px;
+				line-height: 1.5;
+				z-index: 10;
+				user-select: none;
+			}
+			#panel h2 {
+				margin: 0 0 8px 0;
+				font-size: 15px;
+				font-weight: normal;
+			}
+			#panel .row {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				margin: 4px 0;
+			}
+			#panel .cells {
+				font-family: monospace;
+				font-size: 14px;
+			}
+			#panel button {
+				flex: 1;
+				margin: 6px 4px 0 0;
+				padding: 6px 4px;
+				color: #ffffff;
+				background: #2a2a2a;
+				border: 1px solid rgba( 255, 255, 255, 0.35 );
+				border-radius: 4px;
+				font-family: inherit;
+				font-size: 12px;
+				cursor: pointer;
+			}
+			#panel button:hover {
+				background: #3d3d3d;
+			}
+			#panel .hint {
+				margin-top: 10px;
+				color: #bdbdbd;
+				font-size: 12px;
+			}
+			#forceLabel {
+				position: fixed;
+				pointer-events: none;
+				padding: 3px 7px;
+				color: #ffd27d;
+				background: rgba( 0, 0, 0, 0.7 );
+				border: 1px solid rgba( 255, 210, 125, 0.5 );
+				border-radius: 4px;
+				font-family: monospace;
+				font-size: 13px;
+				white-space: nowrap;
+				z-index: 9;
+			}
+			.wpLabel {
+				position: fixed;
+				pointer-events: none;
+				color: #9ad7ff;
+				font-family: monospace;
+				font-size: 12px;
+				text-shadow: 0 0 3px #000000;
+				white-space: nowrap;
+				z-index: 8;
+			}
+		</style>
+	</head>
+	<body>
+
+	<section id="info">
+		<p>
+			Constrained Follow Path: inside the corridor the person seeks the current waypoint (switch distance 1),
+			beyond the corridor (radius 2) the force points straight back to the path. Click the ground or use the buttons.
+		</p>
+	</section>
+
+	<div id="panel">
+		<h2>Constrained Follow Path</h2>
+		<div class="row"><span>position (x, z)</span><span class="cells" id="positionCells">&mdash;</span></div>
+		<div class="row"><span>force (x, y, z)</span><span class="cells" id="forceCells">&mdash;</span></div>
+		<div class="row"><span>active waypoint</span><span class="cells" id="targetCells">&mdash;</span></div>
+		<div class="row" style="margin-top:8px;">
+			<button id="btnA">A&nbsp;(0, 0.5)</button>
+			<button id="btnB">B&nbsp;(2, 0.5)</button>
+			<button id="btnC">C&nbsp;(3, 0.5)</button>
+		</div>
+		<div class="hint">
+			A is on the path (0, 0, 1). B is on the corridor boundary. C is outside, pulled straight back (-1, 0, 0).
+			Clicking A again must read (0, 0, 1).
+		</div>
+	</div>
+
+	<div id="forceLabel"></div>
+
+	<script type="module">
+
+		import * as YUKA from '../../../build/yuka.module.js';
+		import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.109/build/three.module.js';
+
+		// ---------------------------------------------------------------------
+		// game setup: a three waypoint path, switch distance 1, corridor radius 2
+		// ---------------------------------------------------------------------
+
+		const path = new YUKA.Path();
+		path.add( new YUKA.Vector3( 0, 0, 0 ) );
+		path.add( new YUKA.Vector3( 0, 0, 10 ) );
+		path.add( new YUKA.Vector3( 6, 0, 10 ) );
+
+		const behavior = new YUKA.ConstrainedFollowPathBehavior( path, 1, 2 );
+
+		const vehicle = new YUKA.Vehicle();
+		vehicle.maxSpeed = 1;
+		vehicle.velocity.set( 0, 0, 0 );
+		vehicle.steering.add( behavior );
+
+		const force = new YUKA.Vector3();
+
+		// the three verification positions requested by the spec
+
+		const PRESETS = [
+			{ id: 'A', x: 0, z: 0.5 },
+			{ id: 'B', x: 2, z: 0.5 },
+			{ id: 'C', x: 3, z: 0.5 }
+		];
+
+		// ---------------------------------------------------------------------
+		// rendering setup: a strict top-down orthographic view (x right, z down)
+		// ---------------------------------------------------------------------
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color( 0x111418 );
+
+		const VIEW_HEIGHT = 15;
+		const camera = new THREE.OrthographicCamera();
+		camera.position.set( 0, 24, 0 );
+		camera.up.set( 0, 0, - 1 );
+		camera.lookAt( 1, 0, 5 );
+
+		const renderer = new THREE.WebGLRenderer( { antialias: true } );
+		renderer.setPixelRatio( window.devicePixelRatio );
+		renderer.setSize( window.innerWidth, window.innerHeight );
+		document.body.appendChild( renderer.domElement );
+
+		// ground plane used for raycasting clicks, slightly below y = 0
+
+		const ground = new THREE.Mesh(
+			new THREE.PlaneGeometry( 40, 40 ),
+			new THREE.MeshBasicMaterial( { color: 0x1b1f25 } )
+		);
+		ground.rotation.x = - Math.PI * 0.5;
+		ground.position.y = - 0.02;
+		scene.add( ground );
+
+		// ---------------------------------------------------------------------
+		// the polyline path and its three waypoints
+		// ---------------------------------------------------------------------
+
+		const linePositions = [];
+
+		for ( let i = 0; i < path._waypoints.length; i ++ ) {
+
+			const waypoint = path._waypoints[ i ];
+			linePositions.push( waypoint.x, 0.01, waypoint.z );
+
+		}
+
+		const lineGeometry = new THREE.BufferGeometry();
+		lineGeometry.addAttribute( 'position', new THREE.Float32BufferAttribute( linePositions, 3 ) );
+
+		const pathLine = new THREE.Line(
+			lineGeometry,
+			new THREE.LineBasicMaterial( { color: 0xffffff } )
+		);
+		scene.add( pathLine );
+
+		// corridor boundaries (radius 2 on each side of every segment)
+
+		const boundaryPositions = [];
+
+		for ( let i = 0; i < path._waypoints.length - 1; i ++ ) {
+
+			const a = path._waypoints[ i ];
+			const b = path._waypoints[ i + 1 ];
+
+			const dx = b.x - a.x;
+			const dz = b.z - a.z;
+			const len = Math.hypot( dx, dz );
+
+			// a 2D perpendicular unit vector
+			const nx = - dz / len;
+			const nz = dx / len;
+
+			for ( const side of [ - 1, 1 ] ) {
+
+				boundaryPositions.push(
+					a.x + nx * 2 * side, 0.01, a.z + nz * 2 * side,
+					b.x + nx * 2 * side, 0.01, b.z + nz * 2 * side
+				);
+
+			}
+
+		}
+
+		const boundaryGeometry = new THREE.BufferGeometry();
+		boundaryGeometry.addAttribute( 'position', new THREE.Float32BufferAttribute( boundaryPositions, 3 ) );
+
+		const boundaryLines = new THREE.LineSegments(
+			boundaryGeometry,
+			new THREE.LineBasicMaterial( { color: 0x4d6b8a, transparent: true, opacity: 0.7 } )
+		);
+		scene.add( boundaryLines );
+
+		// waypoint markers
+
+		const waypointMeshes = [];
+		const waypointLabels = [];
+
+		for ( let i = 0; i < path._waypoints.length; i ++ ) {
+
+			const waypoint = path._waypoints[ i ];
+
+			const marker = new THREE.Mesh(
+				new THREE.SphereBufferGeometry( 0.22, 16, 16 ),
+				new THREE.MeshBasicMaterial( { color: 0x66c7ff } )
+			);
+			marker.position.copy( waypoint );
+			scene.add( marker );
+			waypointMeshes.push( marker );
+
+			const label = document.createElement( 'div' );
+			label.className = 'wpLabel';
+			label.textContent = 'WP' + ( i + 1 ) + ' (' + waypoint.x + ', ' + waypoint.z + ')';
+			document.body.appendChild( label );
+			waypointLabels.push( { el: label, position: marker.position.clone() } );
+
+		}
+
+		// ---------------------------------------------------------------------
+		// the person: a single point whose velocity stays zero
+		// ---------------------------------------------------------------------
+
+		const personMesh = new THREE.Mesh(
+			new THREE.SphereBufferGeometry( 0.28, 20, 20 ),
+			new THREE.MeshBasicMaterial( { color: 0xff5a5a } )
+		);
+		personMesh.visible = false;
+		scene.add( personMesh );
+
+		const forceLabel = document.getElementById( 'forceLabel' );
+		const forceCells = document.getElementById( 'forceCells' );
+		const positionCells = document.getElementById( 'positionCells' );
+		const targetCells = document.getElementById( 'targetCells' );
+
+		const tmpWorld = new THREE.Vector3();
+
+		// place the person at a given x/z position, (re)start the path selection and
+		// recompute the steering force for this single step.
+
+		function placePerson( x, z ) {
+
+			path.reset();
+
+			vehicle.position.set( x, 0, z );
+			vehicle.velocity.set( 0, 0, 0 );
+
+			force.set( 0, 0, 0 );
+			behavior.calculate( vehicle, force );
+
+			personMesh.visible = true;
+			personMesh.position.set( x, 0.05, z );
+
+			const numbers = [ force.x, force.y, force.z ].map( String );
+			const text = numbers.join( ', ' );
+
+			forceLabel.textContent = text;
+			forceCells.textContent = text;
+			positionCells.textContent = x + ', ' + z;
+
+			const target = path.current();
+			targetCells.textContent = '(' + target.x + ', ' + target.y + ', ' + target.z + ')';
+
+		}
+
+		// preset buttons
+
+		function bindButton( id, preset ) {
+
+			document.getElementById( id ).addEventListener( 'click', function () {
+
+				placePerson( preset.x, preset.z );
+
+			} );
+
+		}
+
+		bindButton( 'btnA', PRESETS[ 0 ] );
+		bindButton( 'btnB', PRESETS[ 1 ] );
+		bindButton( 'btnC', PRESETS[ 2 ] );
+
+		// click anywhere on the ground to place the person freely
+
+		const raycaster = new THREE.Raycaster();
+		const pointer = new THREE.Vector2();
+
+		renderer.domElement.addEventListener( 'click', function ( event ) {
+
+			const rect = renderer.domElement.getBoundingClientRect();
+
+			pointer.x = ( ( event.clientX - rect.left ) / rect.width ) * 2 - 1;
+			pointer.y = - ( ( event.clientY - rect.top ) / rect.height ) * 2 + 1;
+
+			raycaster.setFromCamera( pointer, camera );
+
+			const hit = raycaster.intersectObject( ground, false )[ 0 ];
+
+			if ( hit !== undefined ) {
+
+				placePerson( hit.point.x, hit.point.z );
+
+			}
+
+		} );
+
+		// ---------------------------------------------------------------------
+		// resize and render loop (the person never moves on its own here)
+		// ---------------------------------------------------------------------
+
+		function onWindowResize() {
+
+			const aspect = window.innerWidth / window.innerHeight;
+
+			camera.left = - VIEW_HEIGHT * aspect * 0.5;
+			camera.right = VIEW_HEIGHT * aspect * 0.5;
+			camera.top = VIEW_HEIGHT * 0.5;
+			camera.bottom = - VIEW_HEIGHT * 0.5;
+			camera.near = 0.1;
+			camera.far = 100;
+			camera.updateProjectionMatrix();
+
+			renderer.setSize( window.innerWidth, window.innerHeight );
+
+		}
+
+		function projectLabel( element, position ) {
+
+			tmpWorld.copy( position ).project( camera );
+
+			const sx = ( tmpWorld.x * 0.5 + 0.5 ) * window.innerWidth;
+			const sy = ( - tmpWorld.y * 0.5 + 0.5 ) * window.innerHeight;
+
+			element.style.transform = 'translate(-50%, -50%) translate(' + sx + 'px, ' + sy + 'px)';
+
+		}
+
+		function animate() {
+
+			requestAnimationFrame( animate );
+
+			for ( let i = 0; i < waypointLabels.length; i ++ ) {
+
+				const item = waypointLabels[ i ];
+				item.position.y = 0.4;
+				projectLabel( item.el, item.position );
+
+			}
+
+			if ( personMesh.visible === true ) {
+
+				tmpWorld.copy( personMesh.position );
+				tmpWorld.y = 0.9;
+				tmpWorld.project( camera );
+
+				const sx = ( tmpWorld.x * 0.5 + 0.5 ) * window.innerWidth;
+				const sy = ( - tmpWorld.y * 0.5 + 0.5 ) * window.innerHeight;
+
+				forceLabel.style.transform = 'translate(' + ( sx + 16 ) + 'px, ' + ( sy - 14 ) + 'px)';
+
+			}
+
+			renderer.render( scene, camera );
+
+		}
+
+		window.addEventListener( 'resize', onWindowResize, false );
+
+		onWindowResize();
+
+		// start on the on-path position so the first visible reading is (0, 0, 1)
+
+		placePerson( PRESETS[ 0 ].x, PRESETS[ 0 ].z );
+
+		animate();
+
+	</script>
+
+	</body>
+</html>

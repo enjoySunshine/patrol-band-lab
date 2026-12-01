@@ -76,6 +76,20 @@ class Path {
 	}
 
 	/**
+	* Resets the active waypoint of this path to its first waypoint. This does not remove
+	* any waypoints, it only restarts the waypoint selection from the beginning.
+	*
+	* @return {Path} A reference to this path.
+	*/
+	reset() {
+
+		this._index = 0;
+
+		return this;
+
+	}
+
+	/**
 	* Makes the next waypoint of this path active. If the path is looped and
 	* {@link Path#finished} returns true, the path starts from the beginning.
 	*

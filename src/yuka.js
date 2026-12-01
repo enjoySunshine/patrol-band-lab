@@ -78,6 +78,7 @@ export { Vehicle } from './steering/Vehicle.js';
 export { AlignmentBehavior } from './steering/behaviors/AlignmentBehavior.js';
 export { ArriveBehavior } from './steering/behaviors/ArriveBehavior.js';
 export { CohesionBehavior } from './steering/behaviors/CohesionBehavior.js';
+export { ConstrainedFollowPathBehavior } from './steering/behaviors/ConstrainedFollowPathBehavior.js';
 export { EvadeBehavior } from './steering/behaviors/EvadeBehavior.js';
 export { FleeBehavior } from './steering/behaviors/FleeBehavior.js';
 export { FollowPathBehavior } from './steering/behaviors/FollowPathBehavior.js';

@@ -171,6 +171,34 @@ describe( 'Path', function () {
 
 	} );
 
+	describe( '#reset()', function () {
+
+		it( 'should restart the waypoint selection from the first waypoint without removing waypoints', function () {
+
+			const path = new Path();
+			const waypoint1 = new Vector3();
+			const waypoint2 = new Vector3();
+			const waypoint3 = new Vector3();
+
+			path.add( waypoint1 );
+			path.add( waypoint2 );
+			path.add( waypoint3 );
+
+			path.advance();
+			path.advance();
+
+			expect( path.current() ).to.equal( waypoint3 );
+			expect( path._waypoints ).to.have.lengthOf( 3 );
+
+			path.reset();
+
+			expect( path.current() ).to.equal( waypoint1 );
+			expect( path._waypoints ).to.have.lengthOf( 3 );
+
+		} );
+
+	} );
+
 	describe( '#toJSON()', function () {
 
 		it( 'should serialize this instance to a JSON object', function () {

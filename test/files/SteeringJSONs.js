@@ -6,6 +6,7 @@ module.exports = {
 	AlignmentBehavior: { "type": "AlignmentBehavior", "active": true, "weight": 1 },
 	ArriveBehavior: { "type": "ArriveBehavior", "active": true, "weight": 1, "target": [ 0, 0, 1 ], "deceleration": 2 },
 	CohesionBehavior: { "type": "CohesionBehavior", "active": true, "weight": 1 },
+	ConstrainedFollowPathBehavior: { "type": "ConstrainedFollowPathBehavior", "active": true, "weight": 1, "path": { "type": "Path", "loop": false, "_waypoints": [], "_index": 0 }, "nextWaypointDistance": 2, "radius": 3, "predictionFactor": 4 },
 	EvadeBehavior: { "type": "EvadeBehavior", "active": true, "weight": 1, "pursuer": null, "panicDistance": 1, "predictionFactor": 2 },
 	FleeBehavior: { "type": "FleeBehavior", "active": true, "weight": 1, "target": [ 0, 0, 1 ], "panicDistance": 5 },
 	FollowPathBehavior: { "type": "FollowPathBehavior", "active": true, "weight": 1, "path": { "type": "Path", "loop": false, "_waypoints": [], "_index": 0 }, "nextWaypointDistance": 2 },
